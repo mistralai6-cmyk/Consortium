@@ -2356,9 +2356,15 @@ document.addEventListener('DOMContentLoaded', function() {
           });
         });
 
-        const gtVar = (ab, aaf) => ab !== 0 ? (((aaf - ab) / Math.abs(ab)) * 100) : 0;
+        // Calculate variance using (Budget - Actual) / Budget * 100
+        // For the Grand Total, we need to calculate actual from Q3 and Q4 actuals
+        const gtVar = (ab, aaf, q3a, q4a) => {
+          // Actual is the sum of Q3 actual and Q4 actual
+          const actual = q3a + q4a;
+          return ab !== 0 ? (((ab - actual) / ab) * 100) : 0;
+        };
         ['ETB','USD','EUR'].forEach(cur => {
-          const v = gtVar(totalsByCur[cur].ab, totalsByCur[cur].aaf);
+          const v = gtVar(totalsByCur[cur].ab, totalsByCur[cur].aaf, totalsByCur[cur].q3a, totalsByCur[cur].q4a);
           
           // Build grand total row data dynamically based on quarter order
           const grandTotalRow = ['Grand Total'];
@@ -2875,11 +2881,11 @@ document.addEventListener('DOMContentLoaded', function() {
           }
         });
 
-        // Calculate variance based on annual totals
+        // Calculate variance using (Budget - Actual) / Budget * 100
         let variance = 0;
         if (annualBudgetTotal != 0) {
           const actualTotal = q3ActualTotal + q4ActualTotal;
-          variance = (((annualBudgetTotal - actualTotal) / Math.abs(annualBudgetTotal)) * 100);
+          variance = (((annualBudgetTotal - actualTotal) / annualBudgetTotal) * 100);
         }
 
         // Determine variance class based on global financial standards
@@ -2966,10 +2972,10 @@ document.addEventListener('DOMContentLoaded', function() {
           }
         });
 
-        // Calculate variance
+        // Calculate variance using (Budget - Actual) / Budget * 100
         let variance = 0;
         if (grandBudget != 0) {
-          variance = (((grandBudget - grandActual) / Math.abs(grandBudget)) * 100);
+          variance = (((grandBudget - grandActual) / grandBudget) * 100);
         }
         let varianceClass = 'variance-zero';
         if (variance > 0) varianceClass = 'variance-positive';
@@ -3021,12 +3027,12 @@ document.addEventListener('DOMContentLoaded', function() {
         totals.annualBudget += parseFloat(row.querySelector('td[data-label="Annual Budget"]').textContent.replace(/[^0-9.-]/g, '')) || 0;
         totals.actualForecast += parseFloat(row.querySelector('td[data-label="Actual + Forecast"]').textContent.replace(/[^0-9.-]/g, '')) || 0;
       });
-      // Calculate variance
+      // Calculate variance using (Budget - Actual) / Budget * 100
       let variance = 0;
       if (totals.annualBudget !== 0) {
-        // For export we approximate Actual as the sum of Q3/Q4 actuals + Q1/Q2 actuals if present in table context
-        const approxActual = totals.q3Actual + totals.q4Actual; // Conservative estimate; table shows actual by quarter
-        variance = (((totals.annualBudget - approxActual) / Math.abs(totals.annualBudget)) * 100);
+        // For export we use Actual as the sum of Q3/Q4 actuals only
+        const actualTotal = totals.q3Actual + totals.q4Actual;
+        variance = (((totals.annualBudget - actualTotal) / totals.annualBudget) * 100);
       }
       return [
         'Grand Total',
@@ -3147,10 +3153,12 @@ document.addEventListener('DOMContentLoaded', function() {
       const annualBudget = q3Budget + q4Budget + q1Budget + q2Budget;
       const actualForecast = q3Actual + q4Actual + q1Forecast + q2Forecast;
 
-      // Calculate variance
+      // Calculate variance using (Budget - Actual) / Budget * 100
       let variance = 0;
       if (annualBudget !== 0) {
-        variance = ((actualForecast - annualBudget) / Math.abs(annualBudget)) * 100;
+        // Calculate actual total from Q3 and Q4 actuals only
+        const actualTotal = q3Actual + q4Actual;
+        variance = ((annualBudget - actualTotal) / annualBudget) * 100;
       }
       let varianceClass = 'variance-zero';
       if (variance > 0) varianceClass = 'variance-positive';
