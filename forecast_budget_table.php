@@ -2813,6 +2813,9 @@ document.addEventListener('DOMContentLoaded', function() {
       function calculateTable2GrandTotal() {
         const table = document.querySelector('#section3-table .vertical-table');
         if (!table) return;
+        // If a server-rendered Grand Total row exists, keep it and do not override
+        const existingGrandTotal = table.querySelector('tbody tr.grand-total-section');
+        if (existingGrandTotal) { return; }
         
         // Initialize totals for all columns
         let q3BudgetTotal = 0, q3ActualTotal = 0;
@@ -2889,10 +2892,6 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (variance < 0) {
           varianceClass = 'variance-negative'; // Underspent - green
         }
-
-        // Remove existing Grand Total row if present
-        const oldGrandTotal = table.querySelector('tr.grand-total-section');
-        if (oldGrandTotal) oldGrandTotal.remove();
 
         // Add Grand Total row with correct column count (13 columns total)
         const grandTotalRow = document.createElement('tr');
@@ -3143,23 +3142,14 @@ document.addEventListener('DOMContentLoaded', function() {
       const q2Budget = parseFloat(row.querySelector('td[data-label="Q2 Budget"]').textContent.replace(/[^0-9.-]/g, '')) || 0;
       const q2Forecast = parseFloat(row.querySelector('td[data-label="Q2 Forecast"]').textContent.replace(/[^0-9.-]/g, '')) || 0;
 
-      // Calculate annual totals
+      // Calculate annual totals for display
       const annualBudget = q3Budget + q4Budget + q1Budget + q2Budget;
       const actualForecast = q3Actual + q4Actual + q1Forecast + q2Forecast;
 
-      // Calculate variance
-      let variance = 0;
-      if (annualBudget !== 0) {
-        variance = ((actualForecast - annualBudget) / Math.abs(annualBudget)) * 100;
-      }
-      let varianceClass = 'variance-zero';
-      if (variance > 0) varianceClass = 'variance-positive';
-      else if (variance < 0) varianceClass = 'variance-negative';
-
-      // Fill annual totals columns
+      // Fill annual totals columns (Variance is computed server-side using Actual only)
       row.querySelector('td[data-label="Annual Budget"]').textContent = annualBudget.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
       row.querySelector('td[data-label="Actual + Forecast"]').textContent = actualForecast.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
-      row.querySelector('td[data-label="Variance"]').innerHTML = `<span class="${varianceClass}">${variance.toFixed(2)}%</span>`;
+      // Do not overwrite Variance cell here; keep server-calculated value
     });
   }
 
