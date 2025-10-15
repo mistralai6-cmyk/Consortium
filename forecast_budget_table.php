@@ -302,9 +302,9 @@ foreach ($section2Data as $categoryName => &$periods) {
             }
         }
         
-        // Append calculated Annual Total row with correct variance calculation
-        // Variance = ((Actual + Forecast - Budget) / Budget) * 100
-        $annualVariance = ($annualBudget != 0) ? round((($annualActualPlusForecast - $annualBudget) / abs($annualBudget)) * 100, 2) : 0;
+        // Append calculated Annual Total row with variance based on Actual only
+        // Variance (%) = (Budget − Actual) / Budget × 100
+        $annualVariance = ($annualBudget != 0) ? round((($annualBudget - $annualActual) / abs($annualBudget)) * 100, 2) : 0;
         $periods[] = [
             'category_name' => $categoryName,
             'period_name' => 'Annual Total',
@@ -376,7 +376,8 @@ foreach ($section2Data as $categoryName => $periods) {
 }
 
 if ($grandTotalCalculated['budget'] != 0) {
-  $grandTotalCalculated['variance_percentage'] = round((($grandTotalCalculated['actual_plus_forecast'] - $grandTotalCalculated['budget']) / abs($grandTotalCalculated['budget'])) * 100, 2);
+  // Variance (%) = (Budget − Actual) / Budget × 100
+  $grandTotalCalculated['variance_percentage'] = round((($grandTotalCalculated['budget'] - $grandTotalCalculated['actual']) / abs($grandTotalCalculated['budget'])) * 100, 2);
 }
 
 $section2Data['Grand Total'] = [[
@@ -473,6 +474,7 @@ while ($row = $section3Result->fetch_assoc()) {
 // Calculate Grand Total for Section 3 from Annual Total values
 $section3GrandTotal = [
   'budget' => 0,
+  'actual' => 0,
   'actual_plus_forecast' => 0,
   'variance_percentage' => 0,
   // Initialize quarter totals for Grand Total row
@@ -497,13 +499,14 @@ foreach ($categoryTotals as $categoryName => $totals) {
   if (isset($totals['Annual Total'])) {
     $annualTotal = $totals['Annual Total'];
     $section3GrandTotal['budget'] += floatval($annualTotal['budget'] ?? 0);
+    $section3GrandTotal['actual'] += floatval($annualTotal['actual'] ?? 0);
     $section3GrandTotal['actual_plus_forecast'] += floatval($annualTotal['actual_plus_forecast'] ?? 0);
   }
 }
 
-// Calculate Grand Total variance for Section 3
+// Calculate Grand Total variance for Section 3 based on Actual only
 if ($section3GrandTotal['budget'] != 0) {
-  $section3GrandTotal['variance_percentage'] = round((($section3GrandTotal['actual_plus_forecast'] - $section3GrandTotal['budget']) / abs($section3GrandTotal['budget'])) * 100, 2);
+  $section3GrandTotal['variance_percentage'] = round((($section3GrandTotal['budget'] - $section3GrandTotal['actual']) / abs($section3GrandTotal['budget'])) * 100, 2);
 }
 
 // Add the Grand Total category with calculated values for Section 3
@@ -511,8 +514,8 @@ $categoryTotals['Grand Total']['Annual Total'] = [
   'category_name' => 'Grand Total',
   'period_name' => 'Annual Total',
   'budget' => $section3GrandTotal['budget'],
-  'actual' => 0, // Section 3 doesn't show separate actual
-  'forecast' => 0, // Section 3 doesn't show separate forecast
+  'actual' => $section3GrandTotal['actual'],
+  'forecast' => 0,
   'actual_plus_forecast' => $section3GrandTotal['actual_plus_forecast'],
   'variance_percentage' => $section3GrandTotal['variance_percentage']
 ];
@@ -595,12 +598,16 @@ $recomputedCategoryTotals = [];
 foreach ($section3Categories as $categoryName => $quarters) {
     if (strtolower($categoryName) === 'grand total') { continue; }
     $annualBudget = 0.0;
+    $annualActual = 0.0;
     $annualActualPlusForecast = 0.0;
 
     foreach ($orderedQuarters as $q) {
         $row = $quarters[$q] ?? null;
         if ($row === null) { continue; }
         $annualBudget += floatval($row['budget'] ?? 0);
+        // Always sum Actual for variance calculation
+        $annualActual += floatval($row['actual'] ?? 0);
+        // Preserve display of Actual+Forecast
         if (in_array($q, $firstTwoQuarters, true)) {
             $annualActualPlusForecast += floatval($row['actual'] ?? 0);
         } else {
@@ -608,14 +615,14 @@ foreach ($section3Categories as $categoryName => $quarters) {
         }
     }
 
-    // Variance = ((Actual + Forecast - Budget) / Budget) * 100
-    $variance = ($annualBudget != 0) ? round((($annualActualPlusForecast - $annualBudget) / abs($annualBudget)) * 100, 2) : 0;
+    // Variance (%) = (Budget − Actual) / Budget × 100
+    $variance = ($annualBudget != 0) ? round((($annualBudget - $annualActual) / abs($annualBudget)) * 100, 2) : 0;
     $recomputedCategoryTotals[$categoryName]['Annual Total'] = [
         'category_name' => $categoryName,
         'period_name' => 'Annual Total',
         'budget' => $annualBudget,
-        'actual' => 0, // Section 3 does not show separate Annual Actual
-        'forecast' => 0, // Section 3 does not show separate Annual Forecast
+        'actual' => $annualActual,
+        'forecast' => 0,
         'actual_plus_forecast' => $annualActualPlusForecast,
         'variance_percentage' => $variance,
         'currency' => $selectedCurrency,
@@ -624,13 +631,15 @@ foreach ($section3Categories as $categoryName => $quarters) {
 
 // Compute Grand Total using recomputed per-category totals
 $grandBudget = 0.0;
+$grandActual = 0.0;
 $grandActualPlusForecast = 0.0;
 foreach ($recomputedCategoryTotals as $cat => $totals) {
     $grandBudget += floatval($totals['Annual Total']['budget'] ?? 0);
+    $grandActual += floatval($totals['Annual Total']['actual'] ?? 0);
     $grandActualPlusForecast += floatval($totals['Annual Total']['actual_plus_forecast'] ?? 0);
 }
-// Variance = ((Actual + Forecast - Budget) / Budget) * 100
-$grandVariance = ($grandBudget != 0) ? round((($grandActualPlusForecast - $grandBudget) / abs($grandBudget)) * 100, 2) : 0;
+// Variance (%) = (Budget − Actual) / Budget × 100
+$grandVariance = ($grandBudget != 0) ? round((($grandBudget - $grandActual) / abs($grandBudget)) * 100, 2) : 0;
 
 // Overwrite categoryTotals to use recomputed values and add Grand Total
 $categoryTotals = $recomputedCategoryTotals;
@@ -638,7 +647,7 @@ $categoryTotals['Grand Total']['Annual Total'] = [
     'category_name' => 'Grand Total',
     'period_name' => 'Annual Total',
     'budget' => $grandBudget,
-    'actual' => 0,
+    'actual' => $grandActual,
     'forecast' => 0,
     'actual_plus_forecast' => $grandActualPlusForecast,
     'variance_percentage' => $grandVariance,
@@ -1706,7 +1715,7 @@ if (!$included):
                 echo '<td>' . formatCurrency($grandTotalCalculated['actual'], $selectedCurrency) . '</td>';
                 echo '<td>' . formatCurrency($grandTotalCalculated['forecast'], $selectedCurrency) . '</td>';
                 echo '<td>' . formatCurrency($grandTotalCalculated['actual_plus_forecast'], $selectedCurrency) . '</td>';
-                $grandTotalVariance = ($grandTotalCalculated['budget'] != 0) ? round((($grandTotalCalculated['actual_plus_forecast'] - $grandTotalCalculated['budget']) / abs($grandTotalCalculated['budget'])) * 100, 2) : 0;
+                $grandTotalVariance = ($grandTotalCalculated['budget'] != 0) ? round((($grandTotalCalculated['budget'] - $grandTotalCalculated['actual']) / abs($grandTotalCalculated['budget'])) * 100, 2) : 0;
                 $varianceClass = $grandTotalVariance > 0 ? 'variance-positive' : ($grandTotalVariance < 0 ? 'variance-negative' : 'variance-zero');
                 echo '<td class="' . $varianceClass . '">' . $grandTotalVariance . '%</td>';
                 echo '</tr>';
@@ -1746,7 +1755,7 @@ if (!$included):
                     $annualActualForecast += floatval($row['actual_plus_forecast'] ?? 0);
                   }
                 }
-                $annualVariance = ($annualBudget != 0) ? round((($annualActualForecast - $annualBudget) / abs($annualBudget)) * 100, 2) : 0;
+                $annualVariance = ($annualBudget != 0) ? round((($annualBudget - $annualActual) / abs($annualBudget)) * 100, 2) : 0;
 
                 // Display each period
                 foreach ($orderedPeriods as $row):
@@ -2869,7 +2878,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Calculate variance based on annual totals
         let variance = 0;
         if (annualBudgetTotal != 0) {
-          variance = ((actualForecastTotal - annualBudgetTotal) / Math.abs(annualBudgetTotal)) * 100;
+          const actualTotal = q3ActualTotal + q4ActualTotal;
+          variance = (((annualBudgetTotal - actualTotal) / Math.abs(annualBudgetTotal)) * 100);
         }
 
         // Determine variance class based on global financial standards
@@ -2959,7 +2969,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // Calculate variance
         let variance = 0;
         if (grandBudget != 0) {
-          variance = ((grandActualForecast - grandBudget) / Math.abs(grandBudget)) * 100;
+          variance = (((grandBudget - grandActual) / Math.abs(grandBudget)) * 100);
         }
         let varianceClass = 'variance-zero';
         if (variance > 0) varianceClass = 'variance-positive';
@@ -3014,7 +3024,9 @@ document.addEventListener('DOMContentLoaded', function() {
       // Calculate variance
       let variance = 0;
       if (totals.annualBudget !== 0) {
-        variance = ((totals.actualForecast - totals.annualBudget) / Math.abs(totals.annualBudget)) * 100;
+        // For export we approximate Actual as the sum of Q3/Q4 actuals + Q1/Q2 actuals if present in table context
+        const approxActual = totals.q3Actual + totals.q4Actual; // Conservative estimate; table shows actual by quarter
+        variance = (((totals.annualBudget - approxActual) / Math.abs(totals.annualBudget)) * 100);
       }
       return [
         'Grand Total',
