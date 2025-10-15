@@ -2966,11 +2966,11 @@ document.addEventListener('DOMContentLoaded', function() {
           }
         });
 
-        // Calculate variance
-        let variance = 0;
-        if (grandBudget != 0) {
-          variance = (((grandBudget - grandActual) / Math.abs(grandBudget)) * 100);
-        }
+      // Calculate variance using (Budget − Actual) / Budget × 100
+      let variance = 0;
+      if (grandBudget != 0) {
+        variance = (((grandBudget - grandActual) / Math.abs(grandBudget)) * 100);
+      }
         let varianceClass = 'variance-zero';
         if (variance > 0) varianceClass = 'variance-positive';
         else if (variance < 0) varianceClass = 'variance-negative';
@@ -3127,7 +3127,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     document.addEventListener('DOMContentLoaded', function() {
-  function fillTable2AnnualTotals() {
+    function fillTable2AnnualTotals() {
     const table = document.querySelector('#section3-table .vertical-table');
     if (!table) return;
 
@@ -3146,11 +3146,13 @@ document.addEventListener('DOMContentLoaded', function() {
       // Calculate annual totals
       const annualBudget = q3Budget + q4Budget + q1Budget + q2Budget;
       const actualForecast = q3Actual + q4Actual + q1Forecast + q2Forecast;
+      // Use Actual-only for variance per requested formula
+      const annualActual = q3Actual + q4Actual; // Section 3 shows Q1/Q2 as forecasts
 
-      // Calculate variance
+      // Calculate variance using (Budget − Actual) / Budget × 100
       let variance = 0;
       if (annualBudget !== 0) {
-        variance = ((actualForecast - annualBudget) / Math.abs(annualBudget)) * 100;
+        variance = (((annualBudget - annualActual) / Math.abs(annualBudget)) * 100);
       }
       let varianceClass = 'variance-zero';
       if (variance > 0) varianceClass = 'variance-positive';

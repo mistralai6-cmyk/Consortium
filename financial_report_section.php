@@ -2419,66 +2419,108 @@ document.addEventListener('DOMContentLoaded', function() {
             clearForm();
         });
 
+        // Helper: robustly fetch field config with cluster-aware and global fallback
+        async function fetchFieldConfigWithFallback(fieldName, selectedCluster) {
+            const params = new URLSearchParams();
+            params.append('action', 'get_field_config');
+            params.append('field_name', fieldName);
+            if (selectedCluster) params.append('cluster_name', selectedCluster);
+
+            const tryGetFieldConfig = async () => {
+                try {
+                    const res = await fetch('admin_fields_handler.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: params.toString()
+                    });
+                    const data = await res.json();
+                    return data;
+                } catch (e) {
+                    return null;
+                }
+            };
+
+            const normalize = (cfg) => {
+                if (!cfg) return null;
+                const normalized = Object.assign({}, cfg);
+                normalized.is_active = (cfg.is_active === 1 || cfg.is_active === '1' || cfg.is_active === true);
+                // values_array should be an array; build it from field_values if missing
+                if (!Array.isArray(normalized.values_array)) {
+                    const raw = typeof normalized.field_values === 'string' ? normalized.field_values : '';
+                    normalized.values_array = raw.split(',').map(v => v.trim()).filter(Boolean);
+                }
+                return normalized;
+            };
+
+            // First attempt: direct field config (cluster-specific if provided, else global)
+            const first = await tryGetFieldConfig();
+            if (first && first.success) {
+                const cfg = normalize(first.field);
+                // If dropdown but has no values, fall back to get_fields
+                if (cfg && cfg.field_type === 'dropdown' && (!cfg.values_array || cfg.values_array.length === 0)) {
+                    // fall through to get_fields lookup
+                } else if (cfg) {
+                    return cfg;
+                }
+            }
+
+            // Fallback: load all fields (cluster + global) and pick the best match
+            try {
+                const gfParams = new URLSearchParams();
+                gfParams.append('action', 'get_fields');
+                gfParams.append('cluster_name', selectedCluster || 'all');
+                const res = await fetch('admin_fields_handler.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: gfParams.toString()
+                });
+                const data = await res.json();
+                if (data && data.success && Array.isArray(data.fields)) {
+                    const fields = data.fields;
+                    const trimEq = (a, b) => String(a || '').trim() === String(b || '').trim();
+                    const clusterMatch = fields.find(f => f.field_name === fieldName && selectedCluster && trimEq(f.cluster_name, selectedCluster));
+                    const globalMatch = fields.find(f => f.field_name === fieldName && (!f.cluster_name || String(f.cluster_name).trim() === ''));
+                    const picked = clusterMatch || globalMatch;
+                    if (picked) return normalize(picked);
+                }
+            } catch (e) {
+                // ignore, will return defaults below
+            }
+
+            // Defaults as last resort
+            if (fieldName === 'BudgetHeading') {
+                return {
+                    field_name: 'BudgetHeading',
+                    field_type: 'dropdown',
+                    field_values: 'Administrative costs,Operational support costs,Consortium Activities,Targeting new CSOs,Contingency,TestValue',
+                    is_active: 1,
+                    values_array: ['Administrative costs', 'Operational support costs', 'Consortium Activities', 'Targeting new CSOs', 'Contingency', 'TestValue']
+                };
+            }
+            return {
+                field_name: fieldName,
+                field_type: 'input',
+                field_values: '',
+                is_active: 1,
+                values_array: []
+            };
+        }
+
         // Load predefined field configurations
         function loadFieldConfigurations() {
             const fields = ['BudgetHeading', 'Outcome', 'Activity', 'BudgetLine', 'Partner', 'Amount'];
-            
-            Promise.all(fields.map(fieldName => {
-                // Prepare URL-encoded data with cluster information
-                let bodyData = `action=get_field_config&field_name=${encodeURIComponent(fieldName)}`;
-                
-                // Pass user cluster if available
-                const userCluster = <?php echo json_encode($userCluster); ?>;
-                if (userCluster) {
-                    bodyData += `&cluster_name=${encodeURIComponent(userCluster)}`;
+            const userCluster = <?php echo json_encode($userCluster); ?>;
+
+            Promise.all(fields.map(async (fieldName) => {
+                const cfg = await fetchFieldConfigWithFallback(fieldName, userCluster);
+                if (cfg) {
+                    fieldConfigurations[fieldName] = cfg;
+                    setupField(fieldName, cfg);
                 }
-                
-                return fetch('admin_fields_handler.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: bodyData
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        fieldConfigurations[fieldName] = data.field;
-                        setupField(fieldName, data.field);
-                    }
-                })
-                .catch(error => {
-                    console.error(`Error loading ${fieldName} config:`, error);
-                    
-                    // For Budget Heading, if not in admin, use default values
-                    if (fieldName === 'BudgetHeading') {
-                        const defaultBudgetHeadingConfig = {
-                            field_name: 'BudgetHeading',
-                            field_type: 'dropdown',
-                            field_values: 'Administrative costs,Operational support costs,Consortium Activities,Targeting new CSOs,Contingency,TestValue',
-                            is_active: 1,
-                            values_array: ['Administrative costs', 'Operational support costs', 'Consortium Activities', 'Targeting new CSOs', 'Contingency', 'TestValue']
-                        };
-                        fieldConfigurations[fieldName] = defaultBudgetHeadingConfig;
-                        setupField(fieldName, defaultBudgetHeadingConfig);
-                    }
-                    
-                    // For Outcome, if not in admin, it should be an input field
-                    if (fieldName === 'Outcome') {
-                        const defaultOutcomeConfig = {
-                            field_name: 'Outcome',
-                            field_type: 'input',
-                            field_values: '',
-                            is_active: 1,
-                            values_array: []
-                        };
-                        fieldConfigurations[fieldName] = defaultOutcomeConfig;
-                        setupField(fieldName, defaultOutcomeConfig);
-                    }
-                });
             }))
             .then(() => {
                 // Update form inputs array with current element references
                 updateFormInputsArray();
-                
                 // Try to restore form data after field configurations are applied
                 setTimeout(() => {
                     safeRestoreFormData();
@@ -2529,9 +2571,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         
                         // Add configured options
                         config.values_array.forEach(value => {
+                            const optVal = String(value).trim();
+                            if (!optVal) return;
                             const option = document.createElement('option');
-                            option.value = value.trim(); // Trim whitespace
-                            option.textContent = value.trim();
+                            option.value = optVal;
+                            option.textContent = optVal;
                             element.appendChild(option);
                         });
                     } else {
@@ -2551,9 +2595,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         
                         // Add configured options
                         config.values_array.forEach(value => {
+                            const optVal = String(value).trim();
+                            if (!optVal) return;
                             const option = document.createElement('option');
-                            option.value = value.trim(); // Trim whitespace
-                            option.textContent = value.trim();
+                            option.value = optVal;
+                            option.textContent = optVal;
                             select.appendChild(option);
                         });
                         
@@ -2590,10 +2636,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     input.required = element.required;
                     
                     // Set placeholder and value from config
-                    if (config.field_values) {
-                        input.placeholder = config.field_values;
+                    if (config.field_values && String(config.field_values).trim()) {
+                        input.placeholder = String(config.field_values).trim();
                         input.readOnly = true;
-                        input.value = config.field_values;
+                        input.value = String(config.field_values).trim();
                     } else {
                         input.placeholder = `Enter ${fieldName}...`;
                         input.readOnly = false;
@@ -2619,11 +2665,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     else if (fieldName === 'Amount') amountInput = input;
                 } else {
                     // For input fields, set placeholder text if predefined text exists
-                    if (config.field_values) {
-                        element.placeholder = config.field_values;
+                    if (config.field_values && String(config.field_values).trim()) {
+                        element.placeholder = String(config.field_values).trim();
                         // Make the field read-only if it has predefined data
                         element.readOnly = true;
-                        element.value = config.field_values;
+                        element.value = String(config.field_values).trim();
                     } else {
                         // Default placeholder if no predefined text
                         element.placeholder = `Enter ${fieldName}...`;

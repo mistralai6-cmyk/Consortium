@@ -8,8 +8,12 @@ if (!isset($_SESSION['user_id'])) {
     exit();
 }
 
-// Include Composer autoloader for PhpSpreadsheet
-require_once 'vendor/autoload.php';
+// Include Composer autoloader for PhpSpreadsheet when available
+// Guarded to avoid fatal errors on endpoints that don't need it (e.g., field config fetch)
+$__autoloadPath = __DIR__ . '/vendor/autoload.php';
+if (file_exists($__autoloadPath)) {
+    require_once $__autoloadPath;
+}
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
@@ -607,6 +611,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Handle Excel file upload and import
                 if (!isset($_FILES['excel_file']) || $_FILES['excel_file']['error'] !== UPLOAD_ERR_OK) {
                     $_SESSION['error_message'] = "Error uploading Excel file";
+                    header("Location: admin_budget_management.php#budget-data-tab");
+                    exit();
+                }
+
+                // Ensure spreadsheet library is available
+                if (!class_exists('PhpOffice\\PhpSpreadsheet\\IOFactory')) {
+                    $_SESSION['error_message'] = "Spreadsheet library not installed. Please run composer install.";
                     header("Location: admin_budget_management.php#budget-data-tab");
                     exit();
                 }
