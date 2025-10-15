@@ -128,6 +128,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             try {
                 $field_name = $_POST['field_name'] ?? '';
                 $cluster_name = $_POST['cluster_name'] ?? '';
+                // Normalize cluster name to avoid mismatch due to stray spaces
+                if (is_string($cluster_name)) {
+                    $cluster_name = trim($cluster_name);
+                }
                 
                 error_log("get_field_config called with field_name: $field_name, cluster_name: $cluster_name");
                 
@@ -140,7 +144,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 // First, try to get field config for specific cluster
                 if (!empty($cluster_name)) {
                     error_log("Looking for cluster-specific config for $field_name in cluster $cluster_name");
-                    $query = "SELECT * FROM predefined_fields WHERE field_name = ? AND cluster_name = ? AND is_active = 1";
+                    // Use TRIM() on both sides to handle accidental whitespace in DB or input
+                    $query = "SELECT * FROM predefined_fields WHERE field_name = ? AND TRIM(cluster_name) = TRIM(?) AND is_active = 1";
                     $stmt = $conn->prepare($query);
                     $stmt->bind_param("ss", $field_name, $cluster_name);
                     $stmt->execute();
@@ -167,7 +172,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 
                 // If no cluster-specific config found or no cluster specified, get global config
                 error_log("Looking for global config for $field_name");
-                $query = "SELECT * FROM predefined_fields WHERE field_name = ? AND cluster_name IS NULL AND is_active = 1";
+                // Consider both NULL and empty cluster names as global
+                $query = "SELECT * FROM predefined_fields WHERE field_name = ? AND (cluster_name IS NULL OR TRIM(cluster_name) = '') AND is_active = 1";
                 $stmt = $conn->prepare($query);
                 $stmt->bind_param("s", $field_name);
                 $stmt->execute();
@@ -218,7 +224,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $result = $conn->query($query);
                 } else {
                     // Get fields for specific cluster plus global fields
-                    $query = "SELECT * FROM predefined_fields WHERE cluster_name = ? OR cluster_name IS NULL ORDER BY field_name, cluster_name IS NULL, cluster_name";
+                    $query = "SELECT * FROM predefined_fields WHERE TRIM(cluster_name) = TRIM(?) OR cluster_name IS NULL ORDER BY field_name, cluster_name IS NULL, cluster_name";
                     $stmt = $conn->prepare($query);
                     $stmt->bind_param("s", $cluster_name);
                     $stmt->execute();
@@ -558,9 +564,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $forecastVal = is_numeric($forecast) ? (float)$forecast : 0.0;
             // Auto-calculate computed fields
             $actualPlusForecast = $actualVal + $forecastVal;
-            $variancePercentage = ($budgetVal > 0)
-                ? round((($budgetVal - $actualPlusForecast) / $budgetVal) * 100, 2)
-                : -100.00;
+            // Variance (%) = (Budget − Actual) / Budget × 100
+            if ($budgetVal > 0) {
+                $variancePercentage = round((($budgetVal - $actualVal) / abs($budgetVal)) * 100, 2);
+            } elseif ($budgetVal == 0 && $actualVal > 0) {
+                $variancePercentage = -100.00;
+            } else {
+                $variancePercentage = 0.00;
+            }
 
             // Insert new budget data record including forecast and computed fields
             $insertQuery = "INSERT INTO budget_data (year, category_name, period_name, budget, actual, forecast, actual_plus_forecast, variance_percentage, cluster, quarter_number, start_date, end_date, year2, currency) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
@@ -855,9 +866,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $actualVal = 0.0; // Excel import doesn't provide actual; default 0
                             $forecastVal = is_numeric($forecastValue) ? (float)$forecastValue : 0.0;
                             $actualPlusForecast = $actualVal + $forecastVal;
-                            $variancePercentage = ($budgetVal > 0)
-                                ? round((($budgetVal - $actualPlusForecast) / $budgetVal) * 100, 2)
-                                : -100.00;
+                            // Variance (%) = (Budget − Actual) / Budget × 100
+                            if ($budgetVal > 0) {
+                                $variancePercentage = round((($budgetVal - $actualVal) / abs($budgetVal)) * 100, 2);
+                            } elseif ($budgetVal == 0 && $actualVal > 0) {
+                                $variancePercentage = -100.00;
+                            } else {
+                                $variancePercentage = 0.00;
+                            }
 
                             // Log values for debugging
                             error_log("Row $row: Inserting values - Year: $year, Category: $categoryName, Period: $periodName, Budget: $budgetVal, Forecast: $forecastVal, APF: $actualPlusForecast, Var%: $variancePercentage, Cluster: $clusterValue, Quarter: $quarterNumber, StartDate: $startDate, EndDate: $endDate, Year2: $year2Value, Currency: $currencyValue");
@@ -1196,9 +1212,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $actualVal = is_numeric($actual) ? (float)$actual : 0.0;
             $forecastVal = is_numeric($forecast) ? (float)$forecast : 0.0;
             $actualPlusForecast = $actualVal + $forecastVal;
-            $variancePercentage = ($budgetVal > 0)
-                ? round((($budgetVal - $actualPlusForecast) / $budgetVal) * 100, 2)
-                : -100.00;
+            // Variance (%) = (Budget − Actual) / Budget × 100
+            if ($budgetVal > 0) {
+                $variancePercentage = round((($budgetVal - $actualVal) / abs($budgetVal)) * 100, 2);
+            } elseif ($budgetVal == 0 && $actualVal > 0) {
+                $variancePercentage = -100.00;
+            } else {
+                $variancePercentage = 0.00;
+            }
 
             // Update budget data record including actual/forecast and computed fields
             $updateQuery = "UPDATE budget_data SET year = ?, category_name = ?, period_name = ?, budget = ?, actual = ?, forecast = ?, actual_plus_forecast = ?, variance_percentage = ?, cluster = ?, quarter_number = ?, start_date = ?, end_date = ?, year2 = ?, currency = ? WHERE id = ?";
