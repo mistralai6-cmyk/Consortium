@@ -1759,13 +1759,13 @@ document.addEventListener('DOMContentLoaded', function() {
     document.addEventListener('DOMContentLoaded', function() {
         // Form & Element selectors
         const budgetHeadingSelect = document.getElementById('budgetHeadingSelect');
-        const outcomeInput = document.getElementById('outcomeInput');
-        const activityInput = document.getElementById('activityInput');
-        const budgetLineInput = document.getElementById('budgetLineInput');
+        let outcomeInput = document.getElementById('outcomeInput');
+        let activityInput = document.getElementById('activityInput');
+        let budgetLineInput = document.getElementById('budgetLineInput');
         const transactionDescriptionInput = document.getElementById('transactionDescriptionInput');
-        const partnerInput = document.getElementById('partnerInput');
+        let partnerInput = document.getElementById('partnerInput');
         const transactionDateInput = document.getElementById('transactionDateInput');
-        const amountInput = document.getElementById('amountInput');
+        let amountInput = document.getElementById('amountInput');
         const transactionForm = document.getElementById('transactionForm');
         const supportingDocumentsButton = document.getElementById('supportingDocumentsButton');
         const addTransactionButton = document.getElementById('addTransactionButton');

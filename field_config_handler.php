@@ -24,7 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 // First, try to get field config for specific cluster
                 if (!empty($cluster_name)) {
                     error_log("Looking for cluster-specific config for $field_name in cluster $cluster_name");
-                    $query = "SELECT * FROM predefined_fields WHERE field_name = ? AND cluster_name = ? AND is_active = 1";
+                    // Normalize cluster_name via TRIM to avoid trailing-space mismatches
+                    $query = "SELECT * FROM predefined_fields WHERE field_name = ? AND TRIM(cluster_name) = TRIM(?) AND is_active = 1";
                     $stmt = $conn->prepare($query);
                     $stmt->bind_param("ss", $field_name, $cluster_name);
                     $stmt->execute();
