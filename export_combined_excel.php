@@ -83,8 +83,8 @@ try {
                 'category' => $cat,
                 'q1_budget' => 0, 'q1_actual' => 0,
                 'q2_budget' => 0, 'q2_actual' => 0,
-                'q3_budget' => 0, 'q3_forecast' => 0,
-                'q4_budget' => 0, 'q4_forecast' => 0,
+                'q3_budget' => 0, 'q3_forecast' => 0, 'q3_actual' => 0,
+                'q4_budget' => 0, 'q4_forecast' => 0, 'q4_actual' => 0,
                 'annual_budget' => 0, 'annual_actual_forecast' => 0, 'variance' => 0
             ];
         }
@@ -101,16 +101,30 @@ try {
             case 'Q3':
                 $categoryData[$cat]['q3_budget'] = (float)($row['budget'] ?? 0);
                 $categoryData[$cat]['q3_forecast'] = (float)($row['forecast'] ?? 0);
+                $categoryData[$cat]['q3_actual'] = (float)($row['actual'] ?? 0);
                 break;
             case 'Q4':
                 $categoryData[$cat]['q4_budget'] = (float)($row['budget'] ?? 0);
                 $categoryData[$cat]['q4_forecast'] = (float)($row['forecast'] ?? 0);
+                $categoryData[$cat]['q4_actual'] = (float)($row['actual'] ?? 0);
                 break;
             case 'Annual Total':
                 $categoryData[$cat]['annual_budget'] = (float)($row['budget'] ?? 0);
                 $categoryData[$cat]['annual_actual_forecast'] = (float)($row['actual_plus_forecast'] ?? 0);
+                // We'll recompute variance using Actuals only after the loop
                 $categoryData[$cat]['variance'] = (float)($row['variance_percentage'] ?? 0);
                 break;
+        }
+    }
+
+    // Recompute per-category variance using Actuals only across all four quarters
+    foreach ($categoryData as $cat => &$data) {
+        $annualBudget = (float)($data['annual_budget'] ?? 0);
+        if ($annualBudget > 0) {
+            $annualActualOnly = (float)($data['q1_actual'] + $data['q2_actual'] + ($data['q3_actual'] ?? 0) + ($data['q4_actual'] ?? 0));
+            $data['variance'] = (($annualBudget - $annualActualOnly) / abs($annualBudget)) * 100;
+        } else {
+            $data['variance'] = 0.0;
         }
     }
 
@@ -124,9 +138,16 @@ try {
         }
     }
 
+    // Compute variance using Actuals only across all quarters
     $gtVariance = 0;
+    $gtAnnualActualOnly = 0;
+    foreach ($categoryData as $data) {
+        $name = strtoupper($data['category']);
+        if ($name === 'TOTAL' || $name === 'GRAND TOTAL') continue;
+        $gtAnnualActualOnly += ($data['q1_actual'] ?? 0) + ($data['q2_actual'] ?? 0) + ($data['q3_actual'] ?? 0) + ($data['q4_actual'] ?? 0);
+    }
     if ($gt['annual_budget'] > 0) {
-        $gtVariance = (($gt['annual_budget'] - $gt['annual_actual_forecast']) / $gt['annual_budget']) * 100;
+        $gtVariance = (($gt['annual_budget'] - $gtAnnualActualOnly) / $gt['annual_budget']) * 100;
     }
 
     $categoryData['Grand Total'] = [

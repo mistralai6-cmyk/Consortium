@@ -119,8 +119,18 @@ foreach ($section3Categories as $categoryName => $quarters) {
   }
 }
 
-// Calculate variance for Grand Total
-$grandVariance = ($annualBudgetTotal != 0) ? round((($annualActualForecastTotal - $annualBudgetTotal) / abs($annualBudgetTotal)) * 100, 2) : 0;
+// Calculate variance for Grand Total using Actuals only across all quarters
+// Variance (%) = (Budget − Actual) / Budget × 100
+// We need annual actual sum (Q1+Q2+Q3+Q4 actuals)
+$annualActualTotal = 0;
+foreach ($section3Categories as $categoryName => $quarters) {
+  if (strtolower($categoryName) === 'total') continue;
+  $annualActualTotal += $quarters['Q1'] ? floatval($quarters['Q1']['actual'] ?? 0) : 0;
+  $annualActualTotal += $quarters['Q2'] ? floatval($quarters['Q2']['actual'] ?? 0) : 0;
+  $annualActualTotal += $quarters['Q3'] ? floatval($quarters['Q3']['actual'] ?? 0) : 0;
+  $annualActualTotal += $quarters['Q4'] ? floatval($quarters['Q4']['actual'] ?? 0) : 0;
+}
+$grandVariance = ($annualBudgetTotal != 0) ? round((($annualBudgetTotal - $annualActualTotal) / abs($annualBudgetTotal)) * 100, 2) : 0;
 
 
 // Get form data from URL parameters
@@ -207,7 +217,7 @@ foreach ($section3Categories as $categoryName => $quarters) {
       $annualBudget += floatval($quarters[$q]['budget'] ?? 0);
     }
   }
-  // Sum Q1 actual, Q2 actual, Q3 forecast, Q4 forecast
+  // Sum Q1+Q2 Actual and Q3+Q4 Forecast for display column
   $annualActualForecast += $quarters['Q1'] ? floatval($quarters['Q1']['actual'] ?? 0) : 0;
   $annualActualForecast += $quarters['Q2'] ? floatval($quarters['Q2']['actual'] ?? 0) : 0;
   $annualActualForecast += $quarters['Q3'] ? floatval($quarters['Q3']['forecast'] ?? 0) : 0;
@@ -517,9 +527,14 @@ $grandVariance = ($grandBudget != 0) ? round((($grandActualForecast - $grandBudg
   $annualActualForecast += $quarters['Q3'] ? floatval($quarters['Q3']['forecast'] ?? 0) : 0;
   $annualActualForecast += $quarters['Q4'] ? floatval($quarters['Q4']['forecast'] ?? 0) : 0;
 
-  // Calculate variance
+  // Calculate variance using Actuals only across all quarters
+  $annualActualOnly = 0;
+  $annualActualOnly += $quarters['Q1'] ? floatval($quarters['Q1']['actual'] ?? 0) : 0;
+  $annualActualOnly += $quarters['Q2'] ? floatval($quarters['Q2']['actual'] ?? 0) : 0;
+  $annualActualOnly += $quarters['Q3'] ? floatval($quarters['Q3']['actual'] ?? 0) : 0;
+  $annualActualOnly += $quarters['Q4'] ? floatval($quarters['Q4']['actual'] ?? 0) : 0;
   if ($annualBudget != 0) {
-    $annualVariance = round((($annualActualForecast - $annualBudget) / abs($annualBudget)) * 100, 2);
+    $annualVariance = round((($annualBudget - $annualActualOnly) / abs($annualBudget)) * 100, 2);
   }
 ?>
 <tr>
